@@ -98,13 +98,13 @@
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a5f22; }
 
   /* ---------- Flying kiwis ---------- */
+  /* Each kiwi's flight path is driven by the script (see flyKiwi) */
   .kiwi {
-    position: absolute; left: -180px;
+    position: absolute; left: 0; top: 0;
     width: var(--size, 120px);
-    animation: fly var(--dur, 14s) linear var(--delay, 0s) infinite;
     z-index: 3;
   }
-  .kiwi.once { animation-iteration-count: 1; }
+  .kiwi.into-bush { z-index: auto; }  /* drawn behind the bush layer while diving into it */
   .kiwi svg { display: block; width: 100%; animation: bob .5s ease-in-out infinite alternate; overflow: visible; }
   .kiwi .wing {
     transform-box: fill-box; transform-origin: 30% 100%;
@@ -124,7 +124,6 @@
   @keyframes bolt { to { stroke-dashoffset: -1000; } }
   @keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
 
-  @keyframes fly { to { transform: translateX(calc(100vw + 360px)); } }
   @keyframes bob { to { transform: translateY(-14px) rotate(-4deg); } }
   @keyframes flap { from { transform: rotate(-35deg); } to { transform: rotate(30deg); } }
 
@@ -154,6 +153,18 @@
     0%, 80%, 100% { transform: rotate(0); }
     88% { transform: rotate(-14deg); }
   }
+
+  /* Walking: legs swing in turn, the body waddles, and the head stays up (no grazing on the move) */
+  .pukeko .leg-a { transform-box: view-box; transform-origin: 55px 84px; }
+  .pukeko .leg-b { transform-box: view-box; transform-origin: 66px 84px; }
+  .pukeko.walking .leg-a { animation: step .5s ease-in-out infinite alternate; }
+  .pukeko.walking .leg-b { animation: step .5s ease-in-out infinite alternate-reverse; }
+  .pukeko.walking .neck { animation: none; }
+  .pukeko.walking > svg { animation: waddle .5s ease-in-out infinite alternate; }
+  .pukeko.walking.flip > svg { animation-name: waddle-flipped; }
+  @keyframes step { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+  @keyframes waddle         { from { transform: translateY(0) rotate(-2deg); }            to { transform: translateY(-3px) rotate(2deg); } }
+  @keyframes waddle-flipped { from { transform: scaleX(-1) translateY(0) rotate(-2deg); } to { transform: scaleX(-1) translateY(-3px) rotate(2deg); } }
 
   .pukeko { cursor: pointer; }
   .bubble {
@@ -295,8 +306,8 @@
 <template id="pukeko-art">
   <svg viewBox="0 0 120 130" aria-hidden="true">
     <g stroke="#e8512f" stroke-width="4" stroke-linecap="round">
-      <line x1="55" y1="84" x2="52" y2="124"/><line x1="52" y1="124" x2="42" y2="126"/>
-      <line x1="66" y1="84" x2="70" y2="124"/><line x1="70" y1="124" x2="60" y2="126"/>
+      <g class="leg-a"><line x1="55" y1="84" x2="52" y2="124"/><line x1="52" y1="124" x2="42" y2="126"/></g>
+      <g class="leg-b"><line x1="66" y1="84" x2="70" y2="124"/><line x1="70" y1="124" x2="60" y2="126"/></g>
     </g>
     <g class="tail">
       <path d="M86 56 L112 44 L104 70 Z" fill="#fff"/>
@@ -377,17 +388,95 @@
   const scene = document.getElementById("scene");
   const art = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
 
-  function addKiwi({ top, size, dur, delay, once = false }) {
+  // top: height as a % of the scene · size: width in px · dur: seconds to cross the screen
+  // progress: how far across it starts (0 = off the left edge) · once: one trip, then gone
+  function addKiwi({ top, size, dur, progress = 0, once = false }) {
     const k = document.createElement("div");
-    k.className = "kiwi" + (once ? " once" : "");
-    k.style.top = top;
+    k.className = "kiwi";
     k.style.setProperty("--size", size + "px");
-    k.style.setProperty("--dur", dur + "s");
-    k.style.setProperty("--delay", delay + "s");
     k.appendChild(art("kiwi-art"));
     k.addEventListener("click", () => fireLasers(k));
-    if (once) k.addEventListener("animationend", e => e.target === k && k.remove());
     scene.appendChild(k);
+    flyKiwi(k, { top, size, dur, progress, once });
+  }
+
+  // Play one stage of the flight and wait for it to finish (false if the kiwi was removed meanwhile)
+  // (Clears the previous stage first, so e.g. the fade-out from the last trip doesn't linger.)
+  const stage = (k, keyframes, duration, easing) => {
+    k.getAnimations().forEach(a => a.cancel());
+    return k.animate(keyframes, { duration, easing, fill: "forwards" }).finished.then(() => true, () => false);
+  };
+
+  // Where a kiwi sits when it's "in the bush": a spot along the bush, in screen pixels (its top-left corner)
+  function bushSpot(o, uxMin, uxMax) {
+    const hills = document.getElementById("hills").getBoundingClientRect(), sc = scene.getBoundingClientRect();
+    const h = o.size * 90 / 140;                           // kiwi drawing is 140 wide × 90 tall
+    const ux = uxMin + Math.random() * (uxMax - uxMin);    // along the bush (hill units, 0–1200)
+    const uy = edgeY(hillPath, ux, topLength) + 14;        // just into the canopy
+    return {
+      x: hills.left - sc.left + ux / 1200 * hills.width - o.size / 2,
+      y: hills.top - sc.top + uy / 300 * hills.height - h / 2,
+    };
+  }
+
+  // Put the kiwi behind the bush layer (so trees cover it) or back in front of everything
+  function behindBush(k, yes) {
+    if (yes) { scene.insertBefore(k, document.getElementById("hills")); k.classList.add("into-bush"); }
+    else     { scene.appendChild(k); k.classList.remove("into-bush"); }
+  }
+
+  async function flyKiwi(k, o) {
+    while (k.isConnected) {
+      const W = scene.clientWidth, H = scene.clientHeight;
+      const speed = (W + 360) / o.dur;                     // pixels per second
+      const y = H * o.top / 100;                           // cruising height
+      const xGone = W + 20;                                // just past the right edge: fully out of sight
+      let x1;
+
+      if (o.progress > 0) {
+        // Page just loaded: start mid-flight instead of everyone popping out of the bush at once
+        x1 = o.progress * W;
+        o.progress = 0;
+      } else {
+        // 1. Rise up out of the bush on the left, growing as it comes closer
+        const from = bushSpot(o, 60, 420);
+        x1 = from.x + 140 + Math.random() * 80;
+        behindBush(k, true);
+        if (!await stage(k, [
+          { transform: `translate(${from.x}px, ${from.y + 12}px) scale(.2)`, opacity: 0 },
+          { transform: `translate(${from.x + 10}px, ${from.y - 10}px) scale(.3)`, opacity: 1, offset: .15 },
+          { transform: `translate(${x1}px, ${y}px) scale(1)`, opacity: 1 },
+        ], Math.max(1800, Math.hypot(x1 - from.x, y - from.y) / speed * 1500), "ease-out")) return;
+      }
+
+      // 2. Cruise right until it has just disappeared off the right-hand side
+      behindBush(k, false);
+      if (!await stage(k, [
+        { transform: `translate(${x1}px, ${y}px)` },
+        { transform: `translate(${xGone}px, ${y}px)` },
+      ], Math.max(0, xGone - x1) / speed * 1000, "linear")) return;
+
+      // Out of sight for a moment, then turn around (face left)
+      await new Promise(r => setTimeout(r, 400 + Math.random() * 600));
+      if (!k.isConnected) return;
+
+      // 3. Come back in from the right, then swoop down into the bush, shrinking with distance
+      const to = bushSpot(o, 380, 1100);
+      const yBack = y + 10 + Math.random() * 30;
+      behindBush(k, true);
+      if (!await stage(k, [
+        { transform: `translate(${xGone}px, ${yBack}px) scale(-1, 1)`, opacity: 1 },
+        { transform: `translate(${W * .75}px, ${yBack + 15}px) scale(-1, 1)`, opacity: 1, offset: .3 },
+        { transform: `translate(${to.x}px, ${to.y - 10}px) scale(-.3, .3)`, opacity: 1, offset: .88 },
+        { transform: `translate(${to.x}px, ${to.y + 12}px) scale(-.2, .2)`, opacity: 0 },
+      ], Math.max(3000, Math.hypot(xGone - to.x, yBack - to.y) / speed * 1500), "ease-in-out")) return;
+
+      if (o.once) { k.remove(); return; }
+
+      // Rest in the bush for a bit, then go again at a new height
+      await new Promise(r => setTimeout(r, 1500 + Math.random() * 4000));
+      o.top = 15 + Math.random() * 35;
+    }
   }
 
   // Tapping a pūkeko: it hops, shows a speech bubble and says "Kia ora!" out loud
@@ -626,16 +715,17 @@
   }
 
   // A small flock of very determined kiwi
-  addKiwi({ top: "38%", size: 120, dur: 13, delay: 0 });
-  addKiwi({ top: "22%", size: 80,  dur: 17, delay: -6 });
-  addKiwi({ top: "50%", size: 100, dur: 11, delay: -3 });
+  addKiwi({ top: 38, size: 120, dur: 13, progress: 0 });
+  addKiwi({ top: 22, size: 80,  dur: 17, progress: .45 });
+  addKiwi({ top: 50, size: 100, dur: 11, progress: .25 });
 
   // Pūkeko grazing on the hills
+  const wanderers = [];
   const flock = [
     { left: "8%",  bottom: "5%",  size: 130, graze: 4.2, delay: 0 },
-    { left: "30%", bottom: "11%", size: 95,  graze: 5,   delay: -2, flip: true },
+    { left: "30%", bottom: "9.5%", size: 95, graze: 5,   delay: -2, flip: true },
     { left: "62%", bottom: "4%",  size: 140, graze: 3.6, delay: -1 },
-    { left: "84%", bottom: "13%", size: 90,  graze: 4.8, delay: -3, flip: true },
+    { left: "84%", bottom: "10%", size: 90,  graze: 4.8, delay: -3, flip: true },
   ];
   for (const p of flock) {
     const el = document.createElement("div");
@@ -645,6 +735,7 @@
     el.title = "Kia ora!";
     el.addEventListener("click", () => sayKiaOra(el));
     scene.appendChild(el);
+    wanderers.push({ el, home: parseFloat(p.left), bottom: parseFloat(p.bottom) });
 
     const tuft = document.createElement("div");
     tuft.className = "tuft";
@@ -653,12 +744,61 @@
     scene.appendChild(tuft);
   }
 
+  // ---------- Pūkeko wandering slowly around the swamp ----------
+  // Each pūkeko grazes for a while, then strolls a short way left or right, then grazes again.
+  // It only goes where the river stays behind its feet, so it never looks like it's standing on the river.
+  const WALK_SPEED = 1.2;  // % of the screen width per second: a slow stroll
+
+  function wanderRange(w) {
+    const sceneW = scene.clientWidth;
+    const widthPct = w.el.getBoundingClientRect().width / sceneW * 100;
+    const feetY = 300 - w.bottom / 38 * 300;                     // feet height in hill units
+    const ok = leftPct => {
+      for (let u = leftPct * 12; u <= (leftPct + widthPct) * 12; u += 15) {
+        if (edgeY(course, u) + 12 > feetY) return false;          // river would be in front of its feet
+      }
+      return leftPct >= 1 && leftPct + widthPct <= 99;            // stay on screen
+    };
+    let lo = w.home, hi = w.home;
+    while (lo - .5 >= w.home - 14 && ok(lo - .5)) lo -= .5;
+    while (hi + .5 <= w.home + 14 && ok(hi + .5)) hi += .5;
+    return [lo, hi];
+  }
+
+  // Resolves once the pūkeko's head is up (not mid-nibble), so it doesn't snap upright to walk
+  async function headUp(el) {
+    const neck = el.querySelector(".neck");
+    for (let i = 0; i < 40; i++) {
+      if (new DOMMatrix(getComputedStyle(neck).transform).a > .97) return;
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
+
+  async function wander(w) {
+    let x = w.home;
+    while (w.el.isConnected) {
+      await new Promise(r => setTimeout(r, 3000 + Math.random() * 6000));   // graze a while
+      const [lo, hi] = wanderRange(w);
+      if (hi - lo < 2) continue;                                            // no room to stroll here
+      let target = lo + Math.random() * (hi - lo);
+      if (Math.abs(target - x) < 2) continue;
+      await headUp(w.el);
+      w.el.classList.toggle("flip", target > x);                            // art faces left; flip to face right
+      w.el.classList.add("walking");
+      const walk = w.el.animate([{ left: x + "%" }, { left: target + "%" }],
+                                { duration: Math.abs(target - x) / WALK_SPEED * 1000, easing: "ease-in-out", fill: "forwards" });
+      await walk.finished.catch(() => {});
+      w.el.classList.remove("walking");
+      x = target;
+    }
+  }
+  wanderers.forEach(wander);
+
   document.getElementById("launch").addEventListener("click", () => {
     addKiwi({
-      top: (15 + Math.random() * 40).toFixed(0) + "%",
+      top: 15 + Math.random() * 40,
       size: 70 + Math.round(Math.random() * 70),
       dur: 6 + Math.random() * 5,
-      delay: 0,
       once: true,
     });
   });
