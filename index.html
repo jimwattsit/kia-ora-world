@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kia ora, World!</title>
+<style>
+  :root {
+    --sky-top: #6ec3f4;
+    --sky-bottom: #d8f1ff;
+    --hill-back: #5fae4e;
+    --hill-mid: #4a9a3c;
+    --hill-front: #3b8530;
+    --kiwi: #7a5a3a;
+    --kiwi-dark: #5e4329;
+    --beak: #e2cc9c;
+    --pukeko: #2a3f9e;
+    --pukeko-back: #141c44;
+    --pukeko-red: #d8262e;
+    --ink: #17324d;
+    --swamp: #5b7a3a;
+    --swamp-mud: #6b5b3a;
+    --water: #7aa3a8;
+    --water-shine: #c4e0e2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--sky-bottom);
+  }
+  .scene {
+    position: relative;
+    height: 100vh;
+    min-height: 600px;
+    overflow: hidden;
+    background: linear-gradient(var(--sky-top), var(--sky-bottom) 70%);
+  }
+
+  /* ---------- Sun & clouds ---------- */
+  .sun {
+    position: absolute; top: 7%; right: 9%;
+    width: 90px; height: 90px; border-radius: 50%;
+    background: #ffd84d;
+    box-shadow: 0 0 60px 20px rgba(255, 216, 77, .55);
+  }
+  .cloud {
+    position: absolute; left: -260px;
+    width: 220px; height: 60px; border-radius: 60px;
+    background: #fff; opacity: .9;
+    animation: drift linear infinite;
+  }
+  .cloud::before, .cloud::after {
+    content: ""; position: absolute; background: #fff; border-radius: 50%;
+  }
+  .cloud::before { width: 90px; height: 90px; top: -45px; left: 35px; }
+  .cloud::after  { width: 70px; height: 70px; top: -30px; left: 110px; }
+  .cloud.long { width: 420px; } /* Aotearoa: land of the long white cloud */
+  @keyframes drift { to { transform: translateX(calc(100vw + 520px)); } }
+
+  /* ---------- Landscape ---------- */
+  .land { position: absolute; left: 0; bottom: 0; width: 100%; }
+  .mountains { height: 55%; }
+  .hills { height: 38%; }
+
+  /* ---------- River ---------- */
+  /* Little ripple marks on the river that shimmer and drift downstream */
+  .ripple {
+    fill: none; stroke: #e8f6f8; stroke-width: 1.4; stroke-linecap: round;
+    opacity: 0; animation: shimmer 2.6s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    0%   { opacity: 0;  transform: translateX(-5px); }
+    50%  { opacity: .9; }
+    100% { opacity: 0;  transform: translateX(7px); }
+  }
+
+  /* ---------- Title card ---------- */
+  .title {
+    position: absolute; top: 9%; left: 50%; transform: translateX(-50%);
+    width: min(92%, 560px);
+    padding: 22px 26px; text-align: center;
+    background: rgba(255, 255, 255, .78);
+    border-radius: 22px;
+    box-shadow: 0 10px 30px rgba(23, 50, 77, .18);
+    z-index: 5;
+  }
+  .title h1 { margin: 0; font-size: clamp(2rem, 7vw, 3.4rem); letter-spacing: -.02em; }
+  .title p  { margin: 8px 0 16px; font-size: 1.05rem; }
+  .title small { display: block; margin-top: 12px; opacity: .7; font-style: italic; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 10px 20px; border: none; border-radius: 999px;
+    color: #fff; background: var(--hill-front);
+    box-shadow: 0 4px 0 #2a5f22;
+  }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a5f22; }
+
+  /* ---------- Flying kiwis ---------- */
+  .kiwi {
+    position: absolute; left: -180px;
+    width: var(--size, 120px);
+    animation: fly var(--dur, 14s) linear var(--delay, 0s) infinite;
+    z-index: 3;
+  }
+  .kiwi.once { animation-iteration-count: 1; }
+  .kiwi svg { display: block; width: 100%; animation: bob .5s ease-in-out infinite alternate; overflow: visible; }
+  .kiwi .wing {
+    transform-box: fill-box; transform-origin: 30% 100%;
+    animation: flap .12s ease-in-out infinite alternate;
+  }
+  /* Laser eyes (click a kiwi) */
+  .kiwi { cursor: crosshair; }
+  .kiwi .laser { opacity: 0; pointer-events: none; filter: drop-shadow(0 0 6px #ff2a2a); }
+  /* A short bolt (60 of the line's 1000 units) that travels along the line */
+  .kiwi .laser line { stroke-dasharray: 60 2000; stroke-dashoffset: 60; }
+  .kiwi .laser circle { opacity: 0; }
+  .kiwi.firing .laser { animation: zap .6s linear; }
+  .kiwi.firing .laser line { animation: bolt .6s linear forwards; }
+  .kiwi.firing .laser circle { animation: flash .15s ease-out; }
+  .kiwi.firing .eye { fill: #ff2a2a; }
+  @keyframes zap { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes bolt { to { stroke-dashoffset: -1000; } }
+  @keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+
+  @keyframes fly { to { transform: translateX(calc(100vw + 360px)); } }
+  @keyframes bob { to { transform: translateY(-14px) rotate(-4deg); } }
+  @keyframes flap { from { transform: rotate(-35deg); } to { transform: rotate(30deg); } }
+
+  /* ---------- Grazing pūkeko ---------- */
+  .pukeko {
+    position: absolute; bottom: var(--bottom, 6%); left: var(--left, 20%);
+    width: var(--size, 120px); z-index: 4;
+  }
+  .pukeko.flip svg { transform: scaleX(-1); }
+  .pukeko svg { display: block; width: 100%; overflow: visible; }
+  .pukeko .neck {
+    transform-box: view-box; transform-origin: 50px 60px;
+    animation: graze var(--graze, 4s) ease-in-out var(--delay, 0s) infinite;
+  }
+  .pukeko .tail {
+    transform-box: view-box; transform-origin: 90px 60px;
+    animation: flick 1.6s ease-in-out infinite;
+  }
+  @keyframes graze {
+    0%, 30%   { transform: rotate(0); }
+    42%, 52%  { transform: rotate(-82deg); }
+    47%       { transform: rotate(-76deg); }
+    57%, 62%  { transform: rotate(-82deg); }
+    75%, 100% { transform: rotate(0); }
+  }
+  @keyframes flick {
+    0%, 80%, 100% { transform: rotate(0); }
+    88% { transform: rotate(-14deg); }
+  }
+
+  .pukeko { cursor: pointer; }
+  .bubble {
+    position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+    padding: 6px 12px; border-radius: 14px; white-space: nowrap;
+    background: #fff; color: var(--ink); font-weight: 700;
+    box-shadow: 0 4px 12px rgba(0,0,0,.2);
+    animation: pop .25s ease-out;
+  }
+  .bubble::after {
+    content: ""; position: absolute; top: 100%; left: 50%; margin-left: -7px;
+    border: 7px solid transparent; border-top-color: #fff;
+  }
+  @keyframes pop { from { transform: translateX(-50%) scale(.3); opacity: 0; } }
+
+  .tuft { position: absolute; bottom: var(--bottom); left: var(--left); width: 50px; z-index: 4; pointer-events: none; }
+
+  /* ---------- Sheep & cows in the middle distance ---------- */
+  .farm-animal {
+    position: absolute; left: var(--left); bottom: var(--bottom);
+    width: var(--size); transform: translateX(-50%);
+    z-index: 2;  /* in front of the landscape, behind the kiwis and pūkeko */
+    pointer-events: none;
+  }
+  .farm-animal svg { display: block; width: 100%; overflow: visible; }
+  .farm-animal.flip svg { transform: scaleX(-1); }
+  .farm-animal .head {
+    transform-box: view-box; transform-origin: var(--neck);
+    animation: nibble var(--graze, 6s) ease-in-out var(--delay, 0s) infinite;
+  }
+  @keyframes nibble {
+    0%, 35%   { transform: rotate(0); }
+    45%, 80%  { transform: rotate(-38deg); }
+    62%       { transform: rotate(-33deg); }
+    90%, 100% { transform: rotate(0); }
+  }
+
+  footer {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 32px);
+    padding: 4px 14px; border-radius: 999px;
+    background: rgba(20, 40, 20, .55);
+    text-align: center; color: #eaf7e4; font-size: .9rem; z-index: 6;
+  }
+
+  @media (max-width: 600px) {
+    .sun { width: 60px; height: 60px; }
+    .pukeko { width: calc(var(--size, 120px) * .7); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+  }
+</style>
+</head>
+<body>
+<main class="scene" id="scene">
+  <div class="sun"></div>
+  <div class="cloud long" style="top:14%; animation-duration:70s; animation-delay:-20s"></div>
+  <div class="cloud" style="top:30%; animation-duration:55s; animation-delay:-40s; transform:scale(.7)"></div>
+  <div class="cloud" style="top:6%;  animation-duration:85s; animation-delay:-5s"></div>
+
+  <!-- Southern Alps -->
+  <svg class="land mountains" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+    <polygon fill="#8aa1b8" points="0,300 0,190 120,90 230,170 360,40 480,160 600,70 720,180 840,60 960,150 1080,80 1200,170 1200,300"/>
+    <polygon fill="#fff" points="120,90 95,111 130,118 150,110 170,124"/>
+    <polygon fill="#fff" points="360,40 322,88 352,80 372,96 398,74"/>
+    <polygon fill="#fff" points="600,70 568,102 600,96 620,110 638,100"/>
+    <polygon fill="#fff" points="840,60 806,98 838,90 860,104 878,88"/>
+    <polygon fill="#fff" points="1080,80 1052,106 1080,100 1098,112 1110,100"/>
+  </svg>
+
+  <!-- Hills, native bush and the swamp -->
+  <svg class="land hills" id="hills" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <!-- The river's centre line: left to right across the swamp, just behind (above) every pūkeko's feet.
+           The script below builds the river's banks, water and ripples around this line. -->
+      <path id="main-course" d="M-20,210 C80,214 200,216 300,206 S440,194 520,199 S700,218 800,213 S960,190 1040,183 S1160,174 1220,171"/>
+    </defs>
+
+    <path id="hill-back-path" fill="var(--hill-back)" d="M0,120 C200,40 380,140 600,80 C820,20 1000,120 1200,60 L1200,300 L0,300 Z"/>
+    <g id="bush"></g>  <!-- filled in by the script below -->
+    <path id="hill-mid-path" fill="var(--hill-mid)"   d="M0,190 C250,110 450,210 700,150 C900,100 1050,180 1200,140 L1200,300 L0,300 Z"/>
+    <!-- Swamp -->
+    <path id="swamp-path" fill="var(--swamp)" d="M0,200 C300,170 600,225 900,185 C1020,172 1120,195 1200,185 L1200,300 L0,300 Z"/>
+    <g fill="var(--swamp-mud)" opacity=".55">
+      <ellipse cx="260" cy="250" rx="160" ry="22"/>
+      <ellipse cx="720" cy="272" rx="200" ry="20"/>
+      <ellipse cx="1050" cy="240" rx="140" ry="18"/>
+    </g>
+    <!-- The river across the swamp: filled in by the script below -->
+    <g id="river"></g>
+    <g fill="var(--water)">
+      <ellipse cx="150" cy="268" rx="110" ry="13"/>
+      <ellipse cx="480" cy="284" rx="140" ry="11"/>
+      <ellipse cx="830" cy="262" rx="120" ry="12"/>
+      <ellipse cx="1090" cy="286" rx="100" ry="9"/>
+      <ellipse cx="340" cy="232" rx="70" ry="7"/>
+      <ellipse cx="960" cy="222" rx="60" ry="6"/>
+    </g>
+    <g fill="var(--water-shine)">
+      <ellipse cx="130" cy="265" rx="50" ry="3"/>
+      <ellipse cx="460" cy="281" rx="70" ry="3"/>
+      <ellipse cx="810" cy="259" rx="55" ry="3"/>
+      <ellipse cx="1080" cy="284" rx="40" ry="2.5"/>
+    </g>
+  </svg>
+
+  <section class="title">
+    <h1>Kia ora, World! 👋</h1>
+    <p>Greetings from Aotearoa New Zealand 🇳🇿</p>
+    <button id="launch" type="button">🥝 Launch another kiwi</button>
+    <small>Kiwi can't actually fly… nobody's had the heart to tell them.</small>
+  </section>
+
+  <footer>Made with aroha in Aotearoa · tap a pūkeko to say kia ora · click a kiwi for laser eyes</footer>
+</main>
+
+<!-- Kiwi bird artwork (facing right) -->
+<template id="kiwi-art">
+  <svg viewBox="0 0 140 90" aria-hidden="true">
+    <line x1="48" y1="66" x2="42" y2="84" stroke="#c9a66b" stroke-width="4" stroke-linecap="round"/>
+    <line x1="62" y1="68" x2="66" y2="84" stroke="#c9a66b" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="55" cy="46" rx="36" ry="26" fill="var(--kiwi)"/>
+    <path d="M30 40 q6 -4 12 0 M44 56 q6 -4 12 0 M58 36 q6 -4 12 0 M36 58 q5 -3 10 0" stroke="var(--kiwi-dark)" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <circle cx="86" cy="34" r="14" fill="var(--kiwi-dark)"/>
+    <path d="M97 34 Q118 40 136 58" stroke="var(--beak)" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+    <circle class="eye" cx="90" cy="30" r="2.4" fill="#111"/>
+    <circle cx="90.8" cy="29.2" r=".8" fill="#fff"/>
+    <ellipse class="wing" cx="58" cy="22" rx="9" ry="5" fill="var(--kiwi-dark)"/>
+    <g class="laser">
+      <line x1="91" y1="30" x2="1100" y2="150" pathLength="1000" stroke="#ff2a2a" stroke-width="7" stroke-linecap="round"/>
+      <line x1="91" y1="30" x2="1100" y2="150" pathLength="1000" stroke="#fff6f6" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="90" cy="30" r="7" fill="#ff5a5a" opacity=".8"/>
+    </g>
+  </svg>
+</template>
+
+<!-- Pūkeko artwork (facing left) -->
+<template id="pukeko-art">
+  <svg viewBox="0 0 120 130" aria-hidden="true">
+    <g stroke="#e8512f" stroke-width="4" stroke-linecap="round">
+      <line x1="55" y1="84" x2="52" y2="124"/><line x1="52" y1="124" x2="42" y2="126"/>
+      <line x1="66" y1="84" x2="70" y2="124"/><line x1="70" y1="124" x2="60" y2="126"/>
+    </g>
+    <g class="tail">
+      <path d="M86 56 L112 44 L104 70 Z" fill="#fff"/>
+      <path d="M84 52 L110 40 L106 50 Z" fill="var(--pukeko-back)"/>
+    </g>
+    <ellipse cx="62" cy="64" rx="32" ry="24" fill="var(--pukeko)"/>
+    <path d="M40 54 Q62 34 92 54 Q70 48 40 58 Z" fill="var(--pukeko-back)"/>
+    <g class="neck">
+      <path d="M50 60 Q36 50 32 38" stroke="var(--pukeko)" stroke-width="13" fill="none" stroke-linecap="round"/>
+      <circle cx="30" cy="30" r="11" fill="var(--pukeko-back)"/>
+      <ellipse cx="25" cy="24" rx="7" ry="4.5" fill="var(--pukeko-red)" transform="rotate(-25 25 24)"/>
+      <polygon points="21,26 22,36 7,34" fill="var(--pukeko-red)"/>
+      <circle cx="31" cy="27" r="2.6" fill="var(--pukeko-red)"/>
+      <circle cx="31" cy="27" r="1.1" fill="#111"/>
+    </g>
+  </svg>
+</template>
+
+<!-- Sheep (facing left) -->
+<template id="sheep-art">
+  <svg viewBox="0 0 60 44" aria-hidden="true" style="--neck: 18px 20px">
+    <g stroke="#2b2b2b" stroke-width="3" stroke-linecap="round">
+      <line x1="22" y1="30" x2="21" y2="42"/><line x1="28" y1="31" x2="29" y2="42"/>
+      <line x1="38" y1="31" x2="37" y2="42"/><line x1="44" y1="30" x2="45" y2="42"/>
+    </g>
+    <g fill="#f3efe6">
+      <circle cx="24" cy="20" r="9"/><circle cx="33" cy="16" r="9"/><circle cx="42" cy="20" r="9"/>
+      <circle cx="28" cy="27" r="8"/><circle cx="38" cy="27" r="8"/><circle cx="48" cy="25" r="6"/>
+    </g>
+    <g class="head">
+      <ellipse cx="11" cy="21" rx="6" ry="7.5" fill="#2b2b2b"/>
+      <ellipse cx="6" cy="16" rx="4" ry="2" fill="#2b2b2b" transform="rotate(-25 6 16)"/>
+      <ellipse cx="16" cy="15" rx="4" ry="2" fill="#2b2b2b" transform="rotate(25 16 15)"/>
+      <circle cx="13" cy="15" r="4" fill="#f3efe6"/>
+      <circle cx="9" cy="20" r="1" fill="#fff"/>
+    </g>
+  </svg>
+</template>
+
+<!-- Cow: black-and-white dairy cow (facing left) -->
+<template id="cow-art">
+  <svg viewBox="0 0 80 56" aria-hidden="true" style="--neck: 22px 22px">
+    <g stroke="#3a3a3a" stroke-width="4" stroke-linecap="round">
+      <line x1="26" y1="38" x2="26" y2="54"/><line x1="33" y1="38" x2="34" y2="54"/>
+      <line x1="58" y1="38" x2="57" y2="54"/><line x1="65" y1="38" x2="66" y2="54"/>
+    </g>
+    <path d="M72 20 Q78 30 75 40" stroke="#3a3a3a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <rect x="20" y="14" width="52" height="27" rx="12" fill="#fafafa"/>
+    <path d="M34 14 Q42 24 36 32 Q28 30 26 20 Z" fill="#1c1c1c"/>
+    <ellipse cx="56" cy="24" rx="9" ry="7" fill="#1c1c1c"/>
+    <ellipse cx="66" cy="33" rx="5" ry="4" fill="#1c1c1c"/>
+    <ellipse cx="54" cy="41" rx="6" ry="3" fill="#f2a7b5"/>
+    <g class="head">
+      <rect x="6" y="12" width="17" height="20" rx="7" fill="#1c1c1c"/>
+      <rect x="9" y="14" width="6" height="10" rx="3" fill="#fafafa"/>
+      <ellipse cx="11" cy="31" rx="7" ry="5" fill="#f2a7b5"/>
+      <ellipse cx="4" cy="15" rx="4" ry="2.2" fill="#1c1c1c"/>
+      <ellipse cx="24" cy="14" rx="4" ry="2.2" fill="#1c1c1c"/>
+      <circle cx="12" cy="20" r="1.2" fill="#fff"/>
+    </g>
+  </svg>
+</template>
+
+<!-- Raupō (bulrush) clump -->
+<template id="tuft-art">
+  <svg viewBox="0 0 60 70" aria-hidden="true">
+    <path d="M8 70 Q10 40 4 20 M18 70 Q18 36 22 8 M28 70 Q29 38 26 0 M38 70 Q40 40 46 14 M48 70 Q50 48 58 30"
+          stroke="#3f6b2a" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M14 70 Q15 50 12 34 M33 70 Q35 46 36 26 M44 70 Q44 54 50 44"
+          stroke="#2c5220" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <rect x="9.5" y="34" width="5" height="14" rx="2.5" fill="#6b4423"/>
+    <rect x="33.5" y="22" width="5" height="15" rx="2.5" fill="#5e3b1e"/>
+    <rect x="47.5" y="40" width="5" height="12" rx="2.5" fill="#6b4423"/>
+  </svg>
+</template>
+
+<script>
+  const scene = document.getElementById("scene");
+  const art = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
+
+  function addKiwi({ top, size, dur, delay, once = false }) {
+    const k = document.createElement("div");
+    k.className = "kiwi" + (once ? " once" : "");
+    k.style.top = top;
+    k.style.setProperty("--size", size + "px");
+    k.style.setProperty("--dur", dur + "s");
+    k.style.setProperty("--delay", delay + "s");
+    k.appendChild(art("kiwi-art"));
+    k.addEventListener("click", () => fireLasers(k));
+    if (once) k.addEventListener("animationend", e => e.target === k && k.remove());
+    scene.appendChild(k);
+  }
+
+  // Tapping a pūkeko: it hops, shows a speech bubble and says "Kia ora!" out loud
+  function sayKiaOra(el) {
+    el.animate([{ transform: "translateY(0)" }, { transform: "translateY(-40px)" }, { transform: "translateY(0)" }],
+               { duration: 450, easing: "ease-out" });
+
+    el.querySelector(".bubble")?.remove();
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = "Kia ora!";
+    el.appendChild(bubble);
+    setTimeout(() => bubble.remove(), 1800);
+
+    if ("speechSynthesis" in window) {
+      speechSynthesis.cancel();
+      const words = new SpeechSynthesisUtterance("Kia ora!");
+      const voices = speechSynthesis.getVoices();
+      const nzVoice = voices.find(v => v.lang === "en-NZ") || voices.find(v => v.lang.startsWith("en"));
+      if (nzVoice) words.voice = nzVoice;
+      words.rate = 0.9;
+      words.pitch = 1.3;
+      speechSynthesis.speak(words);
+    }
+  }
+
+  // Clicking a kiwi: laser beams shoot from its eye, with a "pew" sound
+  function fireLasers(k) {
+    k.classList.remove("firing");
+    void k.offsetWidth;            // restart the animation if clicked again quickly
+    k.classList.add("firing");
+    clearTimeout(k.laserTimer);
+    k.laserTimer = setTimeout(() => k.classList.remove("firing"), 600);
+    pew();
+  }
+
+  let audio;
+  function pew() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    audio = audio || new AudioCtx();
+    const now = audio.currentTime;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(1600, now);
+    osc.frequency.exponentialRampToValueAtTime(180, now + 0.3);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  // ---------- Native bush along the back hill ----------
+  // A "seeded" random number generator, so the bush looks the same every time the page loads
+  let seed = 42;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs) => {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  };
+
+  const bush = document.getElementById("bush");
+  const hillPath = document.getElementById("hill-back-path");
+  const greens = ["#2f5d2a", "#3a6b30", "#24502a", "#456f34", "#1f4423"];
+  // Walk along the top edge of the back hill (it is the first 1200 units of the path's length, roughly)
+  const hillTop = len => hillPath.getPointAtLength(len);
+  // Drop the straight edges: right side (60→300 = 240), bottom (1200) and left side (300→120 = 180)
+  const topLength = hillPath.getTotalLength() - 240 - 1200 - 180;
+  // Uneven steps, uneven heights, and the odd tall tree poking above the rest = a ragged canopy
+  for (let len = 0; len < topLength; len += 5 + rand() * 16) {
+    const p = hillTop(len);
+    const lift = rand() < 0.18 ? 20 + rand() * 26 : rand() * 14;   // ~1 in 6 is a tall emergent tree
+    const blobs = 2 + Math.floor(rand() * 3);
+    for (let i = 0; i < blobs; i++) {
+      // Stack blobs from the ground up so tall trees have no gap underneath
+      const level = blobs === 1 ? 0 : i / (blobs - 1);
+      bush.appendChild(svgEl("ellipse", {
+        cx: p.x + (rand() - .5) * 22,
+        cy: p.y + 12 - level * (10 + lift) + (rand() - .5) * 4,
+        rx: 6 + rand() * 14,
+        ry: 6 + rand() * 12,
+        fill: greens[Math.floor(rand() * greens.length)],
+      }));
+    }
+  }
+
+  // Ponga (silver tree ferns): a thin trunk with a crown of arching, drooping fronds
+  function ponga(x, y, s) {
+    const g = svgEl("g", { fill: "none", "stroke-linecap": "round" });
+    const top = { x: x + 2 * s, y: y - 34 * s };
+    g.appendChild(svgEl("path", { d: `M${x},${y + 4} Q${x - 2 * s},${y - 16 * s} ${top.x},${top.y}`, stroke: "#4a3622", "stroke-width": 3.5 * s }));
+    for (const deg of [-175, -150, -125, -100, -80, -55, -30, -5]) {
+      const a = deg * Math.PI / 180, L = (24 + rand() * 8) * s;
+      const end = { x: top.x + Math.cos(a) * L, y: top.y + Math.sin(a) * L * .5 + L * .55 };
+      const ctrl = { x: top.x + Math.cos(a) * L * .55, y: top.y - L * .4 };
+      const d = `M${top.x},${top.y} Q${ctrl.x},${ctrl.y} ${end.x},${end.y}`;
+      g.appendChild(svgEl("path", { d, stroke: "#5f9a3e", "stroke-width": 6 * s, "stroke-dasharray": `${2 * s} ${1.2 * s}` })); // leaflets
+      g.appendChild(svgEl("path", { d, stroke: "#2f5a22", "stroke-width": 1.2 * s }));                                        // midrib
+    }
+    bush.appendChild(g);
+  }
+  for (const len of [70, 290, 470, 690, 860, 1060, 1260]) {
+    if (len > topLength) continue;
+    const p = hillTop(len);
+    ponga(p.x, p.y + 8, .85 + rand() * .45);
+  }
+  // A few tī kōuka (cabbage trees) poking up out of the bush
+  for (const len of [180, 420, 610, 900, 1130]) {
+    if (len > topLength) continue;
+    const p = hillTop(len);
+    const g = svgEl("g", { stroke: "#2e4a22", "stroke-linecap": "round", fill: "none" });
+    g.appendChild(svgEl("path", { d: `M${p.x},${p.y + 4} q-3,-22 2,-40`, "stroke-width": 3, stroke: "#6b5638" }));
+    for (let a = -70; a <= 70; a += 20) {
+      const rad = (a - 90) * Math.PI / 180;
+      g.appendChild(svgEl("line", {
+        x1: p.x + 2, y1: p.y - 36,
+        x2: p.x + 2 + Math.cos(rad) * 16, y2: p.y - 36 + Math.sin(rad) * 14,
+        "stroke-width": 2,
+      }));
+    }
+    bush.appendChild(g);
+  }
+
+  // ---------- The river ----------
+  // Walk along the river's centre line and step out sideways by an amount that wobbles,
+  // with different wobbles for the top and bottom banks, so the river widens and narrows naturally.
+  const riverLayer = document.getElementById("river");
+  const course = document.getElementById("main-course");
+  const courseLen = course.getTotalLength();
+
+  function riverShape(extra, topPhase, botPhase) {
+    const topEdge = [], botEdge = [];
+    for (let s = 0; s <= courseLen; s += 8) {
+      const p = course.getPointAtLength(s);
+      const q = course.getPointAtLength(Math.min(courseLen, s + 1));
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const nx = -(q.y - p.y) / len, ny = (q.x - p.x) / len;  // sideways direction
+      const wTop = extra + 6 + 2.5 * Math.sin(s / 85 + topPhase) + 1.5 * Math.sin(s / 31 + topPhase * 2);
+      const wBot = extra + 7 + 3 * Math.sin(s / 70 + botPhase) + 1.5 * Math.sin(s / 23 + botPhase * 3);
+      topEdge.push(`${(p.x - nx * wTop).toFixed(1)},${(p.y - ny * wTop).toFixed(1)}`);
+      botEdge.push(`${(p.x + nx * wBot).toFixed(1)},${(p.y + ny * wBot).toFixed(1)}`);
+    }
+    return `M${topEdge.join(" L")} L${botEdge.reverse().join(" L")} Z`;
+  }
+
+  riverLayer.appendChild(svgEl("path", { d: riverShape(4, 0, 2), fill: "#4e6b35", opacity: .6 }));  // soft muddy banks
+  riverLayer.appendChild(svgEl("path", { d: riverShape(0, 1, 3), fill: "#5f9fb5" }));                // water
+  riverLayer.appendChild(svgEl("path", { d: riverShape(-5, 2, 1), fill: "var(--water-shine)", opacity: .25 })); // sheen down the middle
+
+  // Scattered ripple marks, each shimmering at its own moment
+  for (let i = 0; i < 34; i++) {
+    const p = course.getPointAtLength(rand() * courseLen);
+    const x = p.x + (rand() - .5) * 10, y = p.y + (rand() - .5) * 8, w = 5 + rand() * 7;
+    const ripple = svgEl("path", { d: `M${x - w},${y} q${w / 2},-2 ${w},0 q${w / 2},2 ${w},0`, class: "ripple" });
+    ripple.style.animationDelay = `${(-rand() * 2.6).toFixed(2)}s`;
+    riverLayer.appendChild(ripple);
+  }
+
+  // ---------- Sheep & cows grazing in the middle distance ----------
+  // Different spots every time the page loads (Math.random, not the seeded rand above).
+  const SHEEP = 3, COWS = 2;
+
+  // Height (y) of a hill's top edge at a given x. `topLen` is the length of the path's
+  // curvy top edge; within that, x only ever increases, so we can home in on x by halving.
+  function edgeY(pathEl, x, topLen = pathEl.getTotalLength()) {
+    let lo = 0, hi = topLen;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (pathEl.getPointAtLength(mid).x < x) lo = mid; else hi = mid;
+    }
+    return pathEl.getPointAtLength(lo).y;
+  }
+  const midHill = document.getElementById("hill-mid-path");
+  const swamp = document.getElementById("swamp-path");
+  const midTopLen = midHill.getTotalLength() - 160 - 1200 - 110;  // drop right, bottom, left edges
+  const swampTopLen = swamp.getTotalLength() - 115 - 1200 - 100;
+
+  const usedX = [];
+  let pukekoSpans = [];  // left/right of each pūkeko in hill units, so animals aren't hidden behind them
+  function placeAnimal(kind) {
+    for (let tries = 0; tries < 100; tries++) {
+      const x = 40 + Math.random() * 1120;
+      if (usedX.some(u => Math.abs(u - x) < 60)) continue;              // keep animals apart
+      if (pukekoSpans.some(([l, r]) => x > l - 10 && x < r + 10)) continue; // not behind a pūkeko
+      // First choice: the strip of back hill showing between the bottom of the bush and the middle hill
+      const bushBottom = edgeY(hillPath, x, topLength) + 28;
+      const midTop = edgeY(midHill, x, midTopLen);
+      let y;
+      if (midTop - 2 - bushBottom >= 6) {
+        y = bushBottom + Math.random() * (midTop - 2 - bushBottom);
+      } else {
+        // Otherwise: the very back edge of the middle hill, still above the swamp and river
+        const bottom = Math.min(edgeY(swamp, x, swampTopLen), edgeY(course, x)) - 6;
+        if (bottom - midTop < 6) continue;                               // not enough grass here
+        y = midTop + 3 + Math.random() * Math.min(8, bottom - midTop - 3);
+      }
+      const depth = Math.random() * 0.2;                                 // all far away: only small size changes
+      usedX.push(x);
+
+      const el = document.createElement("div");
+      el.className = "farm-animal" + (Math.random() < .5 ? " flip" : "");
+      const base = kind === "cow" ? 42 : 30;
+      el.style.cssText =
+        `--left:${(x / 1200 * 100).toFixed(2)}%; --bottom:${((300 - y) / 300 * 38).toFixed(2)}%;` +
+        `--size:${Math.round(base * (0.8 + depth * 0.4))}px;` +
+        `--graze:${(5 + Math.random() * 3).toFixed(1)}s; --delay:${(-Math.random() * 8).toFixed(1)}s`;
+      el.appendChild(art(kind === "cow" ? "cow-art" : "sheep-art"));
+      scene.appendChild(el);
+      return;
+    }
+  }
+  // Wait until the rest of this script has added the pūkeko, then place the animals around them
+  document.addEventListener("DOMContentLoaded", () => {
+    const hills = document.getElementById("hills").getBoundingClientRect();
+    const toUnits = px => (px - hills.left) / hills.width * 1200;
+    pukekoSpans = [...document.querySelectorAll(".pukeko")].map(p => {
+      const r = p.getBoundingClientRect();
+      return [toUnits(r.left), toUnits(r.right)];
+    });
+    for (let i = 0; i < COWS; i++) placeAnimal("cow");
+    for (let i = 0; i < SHEEP; i++) placeAnimal("sheep");
+  });
+
+  // ---------- Extra raupō (bulrush) clumps around the swamp ----------
+  for (const [left, bottom] of [["2%", "16%"], ["21%", "3%"], ["46%", "14%"], ["53%", "2%"], ["76%", "8%"], ["94%", "4%"]]) {
+    const tuft = document.createElement("div");
+    tuft.className = "tuft";
+    tuft.style.cssText = `--left:${left}; --bottom:${bottom}`;
+    tuft.appendChild(art("tuft-art"));
+    scene.appendChild(tuft);
+  }
+
+  // A small flock of very determined kiwi
+  addKiwi({ top: "38%", size: 120, dur: 13, delay: 0 });
+  addKiwi({ top: "22%", size: 80,  dur: 17, delay: -6 });
+  addKiwi({ top: "50%", size: 100, dur: 11, delay: -3 });
+
+  // Pūkeko grazing on the hills
+  const flock = [
+    { left: "8%",  bottom: "5%",  size: 130, graze: 4.2, delay: 0 },
+    { left: "30%", bottom: "11%", size: 95,  graze: 5,   delay: -2, flip: true },
+    { left: "62%", bottom: "4%",  size: 140, graze: 3.6, delay: -1 },
+    { left: "84%", bottom: "13%", size: 90,  graze: 4.8, delay: -3, flip: true },
+  ];
+  for (const p of flock) {
+    const el = document.createElement("div");
+    el.className = "pukeko" + (p.flip ? " flip" : "");
+    el.style.cssText = `--left:${p.left}; --bottom:${p.bottom}; --size:${p.size}px; --graze:${p.graze}s; --delay:${p.delay}s`;
+    el.appendChild(art("pukeko-art"));
+    el.title = "Kia ora!";
+    el.addEventListener("click", () => sayKiaOra(el));
+    scene.appendChild(el);
+
+    const tuft = document.createElement("div");
+    tuft.className = "tuft";
+    tuft.style.cssText = `--left:calc(${p.left} - 2%); --bottom:${p.bottom}`;
+    tuft.appendChild(art("tuft-art"));
+    scene.appendChild(tuft);
+  }
+
+  document.getElementById("launch").addEventListener("click", () => {
+    addKiwi({
+      top: (15 + Math.random() * 40).toFixed(0) + "%",
+      size: 70 + Math.round(Math.random() * 70),
+      dur: 6 + Math.random() * 5,
+      delay: 0,
+      once: true,
+    });
+  });
+</script>
+</body>
+</html>
